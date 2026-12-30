@@ -45,37 +45,32 @@ import tempfile
 import urllib.request
 
 from http.client import HTTPException
-from os.path import expanduser
 
-HOME = expanduser("~")
-ENV_FOLDER = HOME + "/.macvendors"
-VENDORS_FILE = ENV_FOLDER + "/oui.txt"
 SYSTEM_VENDORS_FILE = "/usr/local/share/macvendor/oui.txt"
-args = sys.argv[1:]
-QUIET_MODE = "--quiet" in args
-UNSAFE = "--unsafe" in args
-args = [arg for arg in args if arg not in ("--quiet", "--unsafe")]
 
-if len(args) != 2 or args[0] not in ("--update", "--no-update"):
-    print("macvendor (--update | --no-update) [--quiet] [--unsafe] XX:XX:XX:XX:XX:XX")
-    sys.exit(1)
 
-UPDATE_VENDORS = args[0] == "--update"
-mac_to_find = args[1].upper().strip()
+def download_vendors(cache_file, *, quiet=False, unsafe=False):
+    """Download the IEEE MA-L registry and replace the user's cached list.
 
-def downloadVendors():
-    if not QUIET_MODE:
+    Check the registry header and, when available, the advertised byte count
+    before replacing the old file. Use HTTP only when unsafe is enabled.
+    Network and file errors propagate to the caller.
+    """
+    cache_dir = os.path.dirname(cache_file) or "."
+    os.makedirs(cache_dir, exist_ok=True)
+    if not quiet:
         print("Updating list of vendors.")
-    if UNSAFE:
+    if unsafe:
         url = "http://standards-oui.ieee.org/oui.txt"
     else:
         url = "https://standards-oui.ieee.org/oui/oui.txt"
     req = urllib.request.Request(url, headers={"User-Agent": "macvendor/1.0", "Accept": "text/plain"})
-    with urllib.request.urlopen(req, timeout=30) as u, tempfile.TemporaryDirectory(dir=ENV_FOLDER) as tmp:
+    with urllib.request.urlopen(req, timeout=30) as u, tempfile.TemporaryDirectory(dir=cache_dir) as tmp:
         file_size = int(u.headers.get("Content-Length", 0))
-        if not QUIET_MODE:
+        if not quiet:
             print("Downloading list, size: %s bytes" % file_size)
         file_size_dl = 0
+        # Keep both files on the same filesystem so os.replace is atomic.
         pending = os.path.join(tmp, "oui.txt")
         with open(pending, 'wb') as f:
             while True:
@@ -86,43 +81,72 @@ def downloadVendors():
                     raise OSError("Invalid IEEE vendor list")
                 file_size_dl += len(buffer)
                 f.write(buffer)
-                if not QUIET_MODE and file_size:
+                if not quiet and file_size:
                     status = r"%10d  [%3.2f%%]" % (file_size_dl, file_size_dl * 100. / file_size)
                     print(status, end='\r')
         if not file_size_dl or (file_size and file_size_dl != file_size):
             raise OSError("Incomplete IEEE vendor list")
-        os.replace(pending, VENDORS_FILE)
-    if not QUIET_MODE:
+        os.replace(pending, cache_file)
+    if not quiet:
         print("")
 
-lookup_file = VENDORS_FILE
-if not os.path.isfile(VENDORS_FILE) and os.path.isfile(SYSTEM_VENDORS_FILE):
-    lookup_file = SYSTEM_VENDORS_FILE
 
-if UPDATE_VENDORS or not os.path.isfile(lookup_file):
-    try:
-        os.makedirs(ENV_FOLDER, exist_ok=True)
-        downloadVendors()
-        lookup_file = VENDORS_FILE
-    except (OSError, HTTPException) as error:
-        print(f"Could not update IEEE vendor list: {error}", file=sys.stderr)
-        sys.exit(1)
-
-with open(lookup_file, encoding='utf-8', errors='ignore') as vendors_file:
-    found = False
-    for line in vendors_file:
-        if "(hex)" in line:
+def find_vendor(mac, lookup_file):
+    """Return the organization for a colon-separated MAC, or None if absent."""
+    # The first eight characters encode the three OUI bytes as XX:XX:XX.
+    prefix = mac[:8].upper()
+    with open(lookup_file, encoding='utf-8', errors='ignore') as vendors_file:
+        for line in vendors_file:
+            # Each entry lists the prefix twice. The (hex) row uses XX-XX-XX.
+            if "(hex)" not in line:
+                continue
             line = line.replace("(hex)", "")
             line = line.replace("\t", "")
             line = line.replace("   ", "\n")
             raw = line.splitlines()
             first_mac = raw[0].replace("-", ":")
-            manufacturer = raw[1] if len(raw) > 1 else ""
-            if mac_to_find[0:8] == first_mac[0:8]:
-                print(f"{mac_to_find}, {manufacturer}")
-                found = True
-                break
-    if not found:
-        print(f"{mac_to_find}, Not Found")
-        sys.exit(2)
+            if prefix == first_mac[:8]:
+                return raw[1] if len(raw) > 1 else ""
+    return None
+
+
+def main(argv=None):
+    """Run one lookup and return its exit code. Pass arguments without the program name."""
+    if argv is None:
+        argv = sys.argv[1:]
+
+    # Allow either optional flag before or after the update mode and MAC address.
+    quiet = "--quiet" in argv
+    unsafe = "--unsafe" in argv
+    args = [arg for arg in argv if arg not in ("--quiet", "--unsafe")]
+    if len(args) != 2 or args[0] not in ("--update", "--no-update"):
+        print("macvendor (--update | --no-update) [--quiet] [--unsafe] XX:XX:XX:XX:XX:XX")
+        return 1
+
+    mac = args[1].upper().strip()
+    cache_file = os.path.expanduser("~/.macvendors/oui.txt")
+    lookup_file = cache_file
+    # The shared list is read-only. Updates always go to the user cache.
+    if not os.path.isfile(cache_file) and os.path.isfile(SYSTEM_VENDORS_FILE):
+        lookup_file = SYSTEM_VENDORS_FILE
+
+    # Even --no-update needs an initial download if neither list exists.
+    if args[0] == "--update" or not os.path.isfile(lookup_file):
+        try:
+            download_vendors(cache_file, quiet=quiet, unsafe=unsafe)
+            lookup_file = cache_file
+        except (OSError, HTTPException) as error:
+            print(f"Could not update IEEE vendor list: {error}", file=sys.stderr)
+            return 1
+
+    manufacturer = find_vendor(mac, lookup_file)
+    if manufacturer is None:
+        print(f"{mac}, Not Found")
+        return 2
+    print(f"{mac}, {manufacturer}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
 
