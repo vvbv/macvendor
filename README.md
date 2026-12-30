@@ -21,6 +21,12 @@ From the repository directory, run the Python script directly with `./macvendor`
 $ macvendor --update B0:EA:BC:00:00:00
 ```
 
+Downloads use HTTPS by default. Use `--unsafe` to start the download over unencrypted HTTP. The client follows redirects, including redirects to HTTPS.
+
+```sh
+$ macvendor --update --unsafe B0:EA:BC:00:00:00
+```
+
 ### With the last downloaded vendors list:
 
 ```sh

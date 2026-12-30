@@ -11,33 +11,25 @@ from os.path import expanduser
 HOME = expanduser("~")
 ENV_FOLDER = HOME + "/.macvendors"
 VENDORS_FILE = ENV_FOLDER + "/oui.txt"
-UPDATE_VENDORS = False
-QUIET_MODE = False
-ERROR_MESSAGE = "macvendor [ --update, --no-update ] [ XX:XX:XX:XX:XX:XX ]"
+args = sys.argv[1:]
+QUIET_MODE = "--quiet" in args
+UNSAFE = "--unsafe" in args
+args = [arg for arg in args if arg not in ("--quiet", "--unsafe")]
 
-if len(sys.argv) < 3:
-    print(ERROR_MESSAGE)
+if len(args) != 2 or args[0] not in ("--update", "--no-update"):
+    print("macvendor (--update | --no-update) [--quiet] [--unsafe] XX:XX:XX:XX:XX:XX")
     sys.exit(1)
 
-# Check for --quiet flag
-if '--quiet' in sys.argv:
-    QUIET_MODE = True
-    sys.argv.remove('--quiet')
-
-mac_to_find = sys.argv[2:][0].upper().strip()
-
-if sys.argv[1:][0] == "--update":
-    UPDATE_VENDORS = True
-elif sys.argv[1:][0] == "--no-update":
-    UPDATE_VENDORS = False
-else:
-    print(ERROR_MESSAGE)
-    sys.exit(1)
+UPDATE_VENDORS = args[0] == "--update"
+mac_to_find = args[1].upper().strip()
 
 def downloadVendors():
     if not QUIET_MODE:
         print("Updating list of vendors.")
-    url = "https://standards-oui.ieee.org/oui/oui.txt"
+    if UNSAFE:
+        url = "http://standards-oui.ieee.org/oui.txt"
+    else:
+        url = "https://standards-oui.ieee.org/oui/oui.txt"
     req = urllib.request.Request(url, headers={"User-Agent": "macvendor/1.0", "Accept": "text/plain"})
     with urllib.request.urlopen(req, timeout=30) as u, tempfile.TemporaryDirectory(dir=ENV_FOLDER) as tmp:
         file_size = int(u.headers.get("Content-Length", 0))
