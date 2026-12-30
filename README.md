@@ -54,4 +54,4 @@ B0:EA:BC:00:00:00, ASKEY COMPUTER CORP
 
 ## License
 
-MIT License.
+The macvendor source code is distributed under the [MIT License](LICENSE).
