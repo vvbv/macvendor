@@ -13,6 +13,8 @@ $ chown -R <your_user> /home/<your_user>/.macvendors
 
 ## Usage
 
+From the repository directory, run the Python script directly with `./macvendor` or `python3 macvendor`. Running `bash macvendor` makes Bash interpret Python code as shell commands.
+
 ### With the latest vendors list:
 
 ```sh

@@ -2,8 +2,10 @@
 
 import os
 import sys
+import tempfile
 import urllib.request
 
+from http.client import HTTPException
 from os.path import expanduser
 
 HOME = expanduser("~")
@@ -35,44 +37,39 @@ else:
 def downloadVendors():
     if not QUIET_MODE:
         print("Updating list of vendors.")
-    url = "http://standards-oui.ieee.org/oui.txt"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    u = urllib.request.urlopen(req)
-    with open(VENDORS_FILE, 'wb') as f:
-        meta = u.info()
-        file_size = int(meta.get("Content-Length", 0))
+    url = "https://standards-oui.ieee.org/oui/oui.txt"
+    req = urllib.request.Request(url, headers={"User-Agent": "macvendor/1.0", "Accept": "text/plain"})
+    with urllib.request.urlopen(req, timeout=30) as u, tempfile.TemporaryDirectory(dir=ENV_FOLDER) as tmp:
+        file_size = int(u.headers.get("Content-Length", 0))
         if not QUIET_MODE:
             print("Downloading list, size: %s bytes" % file_size)
         file_size_dl = 0
-        block_sz = 8192
-        while True:
-            buffer = u.read(block_sz)
-            if not buffer:
-                break
-            file_size_dl += len(buffer)
-            f.write(buffer)
-            if not QUIET_MODE and file_size:
-                status = r"%10d  [%3.2f%%]" % (file_size_dl, file_size_dl * 100. / file_size)
-                print(status, end='\r')
+        pending = os.path.join(tmp, "oui.txt")
+        with open(pending, 'wb') as f:
+            while True:
+                buffer = u.read(8192)
+                if not buffer:
+                    break
+                if not file_size_dl and not buffer.startswith(b"OUI/MA-L"):
+                    raise OSError("Invalid IEEE vendor list")
+                file_size_dl += len(buffer)
+                f.write(buffer)
+                if not QUIET_MODE and file_size:
+                    status = r"%10d  [%3.2f%%]" % (file_size_dl, file_size_dl * 100. / file_size)
+                    print(status, end='\r')
+        if not file_size_dl or (file_size and file_size_dl != file_size):
+            raise OSError("Incomplete IEEE vendor list")
+        os.replace(pending, VENDORS_FILE)
     if not QUIET_MODE:
         print("")
 
-def internet_on():
+if UPDATE_VENDORS or not os.path.isfile(VENDORS_FILE):
     try:
-        urllib.request.urlopen('https://duckduckgo.com/', timeout=5)
-        return True
-    except Exception:
-        return False
-
-if not os.path.isdir(ENV_FOLDER):
-    os.makedirs(ENV_FOLDER)
-    downloadVendors()
-elif os.path.isdir(ENV_FOLDER) and not os.path.isfile(VENDORS_FILE):
-    downloadVendors()
-else:
-    if internet_on():
-        if UPDATE_VENDORS:
-            downloadVendors()
+        os.makedirs(ENV_FOLDER, exist_ok=True)
+        downloadVendors()
+    except (OSError, HTTPException) as error:
+        print(f"Could not update IEEE vendor list: {error}", file=sys.stderr)
+        sys.exit(1)
 
 with open(VENDORS_FILE, encoding='utf-8', errors='ignore') as vendors_file:
     found = False
