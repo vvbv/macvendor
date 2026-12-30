@@ -11,6 +11,7 @@ from os.path import expanduser
 HOME = expanduser("~")
 ENV_FOLDER = HOME + "/.macvendors"
 VENDORS_FILE = ENV_FOLDER + "/oui.txt"
+SYSTEM_VENDORS_FILE = "/usr/local/share/macvendor/oui.txt"
 args = sys.argv[1:]
 QUIET_MODE = "--quiet" in args
 UNSAFE = "--unsafe" in args
@@ -55,15 +56,20 @@ def downloadVendors():
     if not QUIET_MODE:
         print("")
 
-if UPDATE_VENDORS or not os.path.isfile(VENDORS_FILE):
+lookup_file = VENDORS_FILE
+if not os.path.isfile(VENDORS_FILE) and os.path.isfile(SYSTEM_VENDORS_FILE):
+    lookup_file = SYSTEM_VENDORS_FILE
+
+if UPDATE_VENDORS or not os.path.isfile(lookup_file):
     try:
         os.makedirs(ENV_FOLDER, exist_ok=True)
         downloadVendors()
+        lookup_file = VENDORS_FILE
     except (OSError, HTTPException) as error:
         print(f"Could not update IEEE vendor list: {error}", file=sys.stderr)
         sys.exit(1)
 
-with open(VENDORS_FILE, encoding='utf-8', errors='ignore') as vendors_file:
+with open(lookup_file, encoding='utf-8', errors='ignore') as vendors_file:
     found = False
     for line in vendors_file:
         if "(hex)" in line:

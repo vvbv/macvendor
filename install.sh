@@ -1,26 +1,27 @@
 #!/bin/bash
-echo ""
-echo "-------------------"
-echo "Use root to install"
-echo "-------------------"
-echo "Please enter your home folder name:"
-read -p "/home/" username
-if [ ! -d "/home/$username/.macvendors" ]; then
-    mkdir /home/$username/.macvendors
-    return_code=$?
-    if [ $return_code != "0" ]; then
-        echo "[ Error ]: /home/$username is an invalid location."
-        exit
+set -eu
+
+CDPATH= cd -- "$(dirname -- "$0")"
+
+if (( EUID == 0 )); then
+    umask 022
+    bin_dir=/usr/local/bin
+    data_dir=/usr/local/share/macvendor
+    mkdir -p "$data_dir"
+    install -m 644 oui.txt "$data_dir/oui.txt"
+else
+    bin_dir="${HOME:?HOME is required}/.local/bin"
+    data_dir="$HOME/.macvendors"
+    mkdir -p "$data_dir"
+    if [[ ! -e "$data_dir/oui.txt" ]]; then
+        install -m 644 oui.txt "$data_dir/oui.txt"
     fi
 fi
-cp oui.txt /home/$username/.macvendors/oui.txt
-cp macvendor /usr/local/bin/
-return_code=$?
-if [ $return_code == "0" ]
-then
-    echo "[ ok ]: macvendor => /usr/local/bin/macvendor"
-    echo "[ ok ]: Installation completed."
-else
-    echo "[ Error ]: run with super user."
+
+mkdir -p "$bin_dir"
+install -m 755 macvendor "$bin_dir/macvendor"
+echo "Installed macvendor in $bin_dir"
+
+if (( EUID != 0 )) && [[ ":${PATH}:" != *":$bin_dir:"* ]]; then
+    echo 'To use macvendor in your shell, run: export PATH="$HOME/.local/bin:$PATH"'
 fi
-exit

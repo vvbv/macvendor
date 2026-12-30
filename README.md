@@ -4,11 +4,17 @@ A simple Python 3 tool to identify the vendor of a MAC address using the officia
 
 ## Installation
 
+Run the installer from the repository directory. It chooses the destination based on the effective user.
+
+| Command | Installation | Executable |
+| --- | --- | --- |
+| `./install.sh` | Current user | `~/.local/bin/macvendor` |
+| `sudo ./install.sh` | All users | `/usr/local/bin/macvendor` |
+
+If `~/.local/bin` is missing from your `PATH`, add this line to `~/.zshrc` or `~/.bashrc` and open a new terminal.
+
 ```sh
-$ su
-$ chmod +x install.sh
-$ ./install.sh
-$ chown -R <your_user> /home/<your_user>/.macvendors
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
 ## Usage
@@ -41,8 +47,10 @@ B0:EA:BC:00:00:00, ASKEY COMPUTER CORP
 
 ## Notes
 
-- The script downloads the IEEE vendors database if needed.
-- The vendors file is stored at `~/.macvendors/oui.txt`.
+- A local installation copies the bundled list to `~/.macvendors/oui.txt` only if the file is missing.
+- A system installation places the bundled list in `/usr/local/share/macvendor/oui.txt`.
+- `--update` always writes to the current user's `~/.macvendors/oui.txt`. Run it without `sudo`.
+- `--no-update` uses the user's list first, then the system list. It downloads a list only if neither exists.
 
 ## License
 
