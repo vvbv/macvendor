@@ -45,6 +45,14 @@ $ macvendor --no-update B0:EA:BC:00:00:00
 B0:EA:BC:00:00:00, ASKEY COMPUTER CORP
 ```
 
+For a shared prefix, the command prints one line per organization in IEEE registry order. It preserves spacing within each name.
+
+```text
+08:00:30:00:00:00, NETWORK RESEARCH CORPORATION
+08:00:30:00:00:00, ROYAL MELBOURNE INST OF TECH
+08:00:30:00:00:00, CERN
+```
+
 ## Notes
 
 - A local installation copies the bundled list to `~/.macvendors/oui.txt` only if the file is missing.

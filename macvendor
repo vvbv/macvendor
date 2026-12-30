@@ -23,7 +23,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Look up the organization registered for a MAC address in the IEEE OUI list.
+"""Look up all organizations registered for a MAC prefix in the IEEE OUI list.
 
 Usage:
     macvendor (--update | --no-update) [--quiet] [--unsafe] XX:XX:XX:XX:XX:XX
@@ -91,23 +91,27 @@ def download_vendors(cache_file, *, quiet=False, unsafe=False):
         print("")
 
 
-def find_vendor(mac, lookup_file):
-    """Return the organization for a colon-separated MAC, or None if absent."""
-    # The first eight characters encode the three OUI bytes as XX:XX:XX.
-    prefix = mac[:8].upper()
+def iter_vendors(lookup_file):
+    """Yield (prefix, organization) pairs in registry order, including shared prefixes."""
     with open(lookup_file, encoding='utf-8', errors='ignore') as vendors_file:
         for line in vendors_file:
-            # Each entry lists the prefix twice. The (hex) row uses XX-XX-XX.
             if "(hex)" not in line:
                 continue
-            line = line.replace("(hex)", "")
-            line = line.replace("\t", "")
-            line = line.replace("   ", "\n")
-            raw = line.splitlines()
-            first_mac = raw[0].replace("-", ":")
-            if prefix == first_mac[:8]:
-                return raw[1] if len(raw) > 1 else ""
-    return None
+            # Only the first (hex) separates the fields. Spaces can be part of a name.
+            prefix, _, organization = line.partition("(hex)")
+            yield prefix.strip().replace("-", ":"), organization.strip()
+
+
+def find_vendors(mac, lookup_file):
+    """Return all matching organizations. Shared prefixes can occur far apart."""
+    prefix = mac[:8].upper()
+    return [name for oui, name in iter_vendors(lookup_file) if oui == prefix]
+
+
+def find_vendor(mac, lookup_file):
+    """Keep the single-result interface for callers that need the first match."""
+    matches = find_vendors(mac, lookup_file)
+    return matches[0] if matches else None
 
 
 def main(argv=None):
@@ -139,11 +143,12 @@ def main(argv=None):
             print(f"Could not update IEEE vendor list: {error}", file=sys.stderr)
             return 1
 
-    manufacturer = find_vendor(mac, lookup_file)
-    if manufacturer is None:
+    manufacturers = find_vendors(mac, lookup_file)
+    if not manufacturers:
         print(f"{mac}, Not Found")
         return 2
-    print(f"{mac}, {manufacturer}")
+    for manufacturer in manufacturers:
+        print(f"{mac}, {manufacturer}")
     return 0
 
 
